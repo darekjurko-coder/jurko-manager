@@ -670,8 +670,11 @@ function splitProfit(profit,mode){
 }
 function calc(d){if(d.advanceMonth)return {cost:0,profit:0,...splitProfit(0,d.mode)};const owner=settlementOwner(d);const settlement=owner?.settlement;const totals=settlement?settlementAmounts(settlement):null;const cost=totals?(owner===d?totals.costs:0):d.costs.filter(c=>!c.included).reduce((a,c)=>a+deduction(c),0),profit=totals?(owner===d?totals.profit:0):d.profit===null?null:d.profit-cost;return {cost,profit,...splitProfit(d.included?(profit??0):0,d.mode)};}
 function designerCosts(mode=filter){return assignedDesignerCosts(designerEntries,$('month').value,mode);}
+function monthlyCostMode(cost){return ['solo','joint','gosia'].includes(cost.mode)?cost.mode:'solo';}
+function selectedCostMode(){return filter==='all'?'solo':filter;}
+function monthlyCostTitle(mode=selectedCostMode()){return {solo:'Koszty miesięczne Zbyszka',joint:'Koszty miesięczne Michała',gosia:'Koszty miesięczne Gosi'}[mode];}
 function fixedMonthlyCosts(mode){
- return mode==='solo'||mode==='all'?monthlyCosts.filter(c=>c.month===$('month').value&&!c.included).reduce((n,c)=>n+c.unit,0):0;
+ return monthlyCosts.filter(c=>c.month===$('month').value&&!c.included&&(mode==='all'||monthlyCostMode(c)===mode)).reduce((n,c)=>n+c.unit,0);
 }
 function monthlyOverhead(mode){
  return designerCosts(mode).reduce((n,e)=>n+(e.actual??designerExpected(e)),fixedMonthlyCosts(mode));
@@ -806,11 +809,11 @@ $('toggle-monthly-add').onclick=()=>{
 };$('monthly-add-details').ontoggle=()=>{const open=$('monthly-add-details').open;$('toggle-monthly-add').setAttribute('aria-expanded',String(open));$('toggle-monthly-add').textContent=open?'▾ Zwiń formularz kosztu':'▸ Dodaj koszt miesięczny';};
 $('collapse-monthly-form').onclick=()=>$('monthly-add-details').open=false;
 function renderMonthlyCosts(totals,invoiceCount){
- const showManual=filter==='solo'||filter==='all';
+ const showManual=true;
  $('monthly-title').textContent=({solo:'Koszty miesięczne Zbyszka',joint:'Koszty miesięczne Michała',gosia:'Koszty miesięczne Gosi'})[filter]||'Koszty miesięczne';
  for(const control of [$('toggle-monthly-add'),$('pick-monthly-cost'),$('monthly-add-details')])control.hidden=!showManual;
  const assigned=designerCosts();
- const list=showManual?monthlyCosts.filter(c=>c.month===$('month').value):[];
+ const list=monthlyCosts.filter(c=>c.month===$('month').value&&(filter==='all'||monthlyCostMode(c)===filter));
  const designerRows=assigned.map((e,i)=>'<tr class="designer-cost-row" style="--designer-hue:'+designerHue(e.designer)+'"><td class="row-index">'+(i+1)+'</td><td colspan="3">Projektant · '+esc(e.designer)+'</td><td colspan="3">'+esc([e.issuer,e.number].filter(Boolean).join(' · '))+'</td><td class="num monthly-amount" data-sum-source="designer">'+costImpact(e.actual??designerExpected(e))+'</td><td colspan="6">'+esc(designerOwners[e.owner]+' · '+e.company+' · '+designerStatuses[e.status]+(e.actual===null?' · koszt szacunkowy':''))+'</td><td><button data-designer-cost="'+esc(e.id)+'">Otwórz</button></td></tr>').join('');
  const fixed=fixedMonthlyCosts(filter);
  const designerDeduction=totals.monthlyDeduction-fixed;
@@ -911,7 +914,7 @@ document.addEventListener('click',event=>{
  }
 });
 document.addEventListener('keydown',event=>{if(event.key==='Escape')clearSumTrace();});
-$('monthly-cost-form').onsubmit=e=>{e.preventDefault();try{if(!etag)throw Error('Poczekaj na wczytanie raportu.');const f=e.target,p=new FormData(f),unit=cents(p.get('unit'));if(unit<=0)throw Error('Wpisz dodatnią kwotę netto.');const c={id:p.get('id')||uid(),month:$('month').value,category:p.get('category'),description:p.get('description').trim(),unit,included:f.elements.included.checked};checkpoint();const index=monthlyCosts.findIndex(x=>x.id===c.id);if(index<0)monthlyCosts.push(c);else monthlyCosts[index]=c;f.reset();f.elements.id.value='';$('monthly-add-details').open=false;render();toast('Zapisuję koszt miesięczny.');}catch(ex){toast(ex.message);}};
+$('monthly-cost-form').onsubmit=e=>{e.preventDefault();try{if(!etag)throw Error('Poczekaj na wczytanie raportu.');const f=e.target,p=new FormData(f),unit=cents(p.get('unit'));if(unit<=0)throw Error('Wpisz dodatnią kwotę netto.');const c={id:p.get('id')||uid(),month:$('month').value,mode:monthlyCosts.find(item=>item.id===p.get('id'))?.mode||selectedCostMode(),category:p.get('category'),description:p.get('description').trim(),unit,included:f.elements.included.checked};checkpoint();const index=monthlyCosts.findIndex(x=>x.id===c.id);if(index<0)monthlyCosts.push(c);else monthlyCosts[index]=c;f.reset();f.elements.id.value='';$('monthly-add-details').open=false;render();toast('Zapisuję koszt miesięczny.');}catch(ex){toast(ex.message);}};
 function reportTotals(all,solo,joint,gosia){
  const sum=all.reduce((s,d)=>{const r=calc(d);s.turnover+=reportTurnover(d);s.cost+=r.cost;s.z+=r.z;s.m+=r.m;s.g+=r.g;s.o+=r.o;if(d.included&&r.profit!==null){s.profit+=r.profit;s.invoiceDeduction+=r.cost;}if(d.included&&r.profit===null)s.missing++;return s;},{turnover:0,cost:0,z:0,m:0,g:0,o:0,profit:0,missing:0,invoiceDeduction:0});
  sum.cost+=solo+joint+gosia;
@@ -1598,15 +1601,15 @@ function assignMonthlyCost(cost){
  if(monthlyCosts.length>=2000){toast('Rejestr mieści maksymalnie 2000 kosztów miesięcznych.');return false;}
  const saved=costInbox.some(item=>item.id===cost.id);
  if(!saved&&costInbox.length>=500){toast('Rejestr mieści maksymalnie 500 pozycji.');return false;}
- if(!confirm('Dodać '+money(cost.unit)+' do kosztów miesięcznych Zbyszka za '+month+'?'))return false;
+ if(!confirm('Dodać '+money(cost.unit)+' · '+monthlyCostTitle()+' za '+month+'?'))return false;
  checkpoint();
  if(!saved)costInbox.push(cost);
- monthlyCosts.push({id:cost.id,month,category:cost.supplier,description:[cost.number,cost.note].filter(Boolean).join(' · ').slice(0,250),unit:cost.unit,included:cost.included});
+ monthlyCosts.push({id:cost.id,month,mode:selectedCostMode(),category:cost.supplier,description:[cost.number,cost.note].filter(Boolean).join(' · ').slice(0,250),unit:cost.unit,included:cost.included});
  render();
- toast('Przypisano do kosztów miesięcznych Zbyszka.');
+ toast('Przypisano: '+monthlyCostTitle()+'.');
  return true;
 }
-$('pick-monthly-cost').onclick=()=>openCostSheet('Koszty miesięczne Zbyszka · '+$('month').value,cost=>{
+$('pick-monthly-cost').onclick=()=>openCostSheet(monthlyCostTitle()+' · '+$('month').value,cost=>{
  if(assignMonthlyCost(cost))costSheetDialog.close();
 });
 $('cost-inbox').onsubmit=e=>{
@@ -1963,7 +1966,7 @@ $('month').addEventListener('click', event => {
 });
 
 for(const id of ['search','search-from','search-to'])$(id).oninput=render;
-document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));render();});
+document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;$('monthly-add-details').open=false;$('monthly-cost-form').reset();document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));render();});
 $('undo').onclick=()=>{const previous=JSON.parse(history.pop());costInbox=previous.costInbox||[];designerEntries=previous.designerEntries||[];receivables=previous.receivables||[];receivableReports=previous.receivableReports||[];receivableContacts=previous.receivableContacts||[];monthlyCosts=previous.monthlyCosts||[];docs=previous.docs;selected=previous.selected;$('month').value=previous.month;render();markDirty();toast('Cofnięto ostatnią zmianę.');};$('examples').onclick=()=>{if(!dirty||confirm('Masz niezapisane zmiany. Wczytać ostatni zapis wersji próbnej?'))loadReport();};$('save').onclick=saveReport;
 function download(data,name,type){const u=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
 $('backup').onclick=()=>download(JSON.stringify({version:1,month:$('month').value,documents:docs,source,receivableReports,receivableContacts},null,2),'jurko-proba-'+$('month').value+'.json','application/json');$('restore').onclick=()=>$('file').click();
