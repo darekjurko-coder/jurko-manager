@@ -83,3 +83,28 @@ $('employee-filter').onchange=()=>{
 updateEmployeeFilter();
 $('company').onchange=()=>{syncFilterURL();render();};$('period').onchange=()=>{if(!$('period').value)$('period').value=JurkoAPI.initial.month;refreshMonth()};$('menu-toggle').onclick=()=>{const open=$('sidebar').classList.toggle('open');$('menu-toggle').setAttribute('aria-expanded',String(open));$('menu-toggle').setAttribute('aria-label',open?'Zamknij menu':'Otwórz menu')};$('navigation').onclick=e=>{if(e.target.closest('a')){$('sidebar').classList.remove('open');$('menu-toggle').setAttribute('aria-expanded','false');$('menu-toggle').setAttribute('aria-label','Otwórz menu')}};document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('sidebar').classList.remove('open');$('menu-toggle').setAttribute('aria-expanded','false')}});window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0)});render();
 
+
+function addYearSelector(input) {
+    const year = document.createElement('select');
+    year.setAttribute('aria-label', 'Wybierz rok');
+    const syncYear = () => {
+        const selected = input.value.slice(0, 4);
+        const years = [...new Set(['2026', '2027', selected].filter(Boolean))].sort();
+        year.replaceChildren(...years.map(value => {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = value;
+            return option;
+        }));
+        year.value = selected;
+    };
+    year.addEventListener('change', () => {
+        input.value = year.value + '-' + (input.value.slice(5, 7) || '01');
+        input.dispatchEvent(new Event('change', {bubbles: true}));
+    });
+    input.addEventListener('change', syncYear);
+    input.insertAdjacentElement('beforebegin', year);
+    syncYear();
+}
+
+addYearSelector(document.getElementById('period'));

@@ -2520,4 +2520,29 @@ document.addEventListener('pointerout', event => {
 document.addEventListener('scroll', hideCellTooltip, true);
 document.addEventListener('pointerdown', hideCellTooltip);
 window.addEventListener('resize', hideCellTooltip);
+
+function addYearSelector(input) {
+    const year = document.createElement('select');
+    year.setAttribute('aria-label', 'Wybierz rok');
+    const syncYear = () => {
+        const selected = input.value.slice(0, 4);
+        const years = [...new Set(['2026', '2027', selected].filter(Boolean))].sort();
+        year.replaceChildren(...years.map(value => {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = value;
+            return option;
+        }));
+        year.value = selected;
+    };
+    year.addEventListener('change', () => {
+        input.value = year.value + '-' + (input.value.slice(5, 7) || '01');
+        input.dispatchEvent(new Event('change', {bubbles: true}));
+    });
+    input.addEventListener('change', syncYear);
+    input.insertAdjacentElement('beforebegin', year);
+    syncYear();
+}
+
+addYearSelector(document.getElementById('month'));
 </script></body></html>
