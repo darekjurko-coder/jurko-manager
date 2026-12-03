@@ -2558,7 +2558,12 @@ function addYearSelector(input) {
         input.dispatchEvent(new Event('change', {bubbles: true}));
     });
     input.addEventListener('change', syncYear);
-    input.insertAdjacentElement('beforebegin', year);
+    const row = document.createElement('span');
+    row.style.cssText = 'display:inline-flex;align-items:center;gap:8px;flex-wrap:nowrap;max-width:100%';
+    year.style.cssText = 'width:86px;flex:0 0 86px';
+    input.style.cssText += ';width:150px;min-width:0;flex:0 1 150px';
+    input.insertAdjacentElement('beforebegin', row);
+    row.append(year, input);
     syncYear();
 }
 
