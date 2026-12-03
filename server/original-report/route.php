@@ -26,7 +26,7 @@ function jurkoOriginalReport(PDO $db): void
             $reply($read());
             return;
         }
-        if ($method !== 'PUT') {
+        if (!in_array($method, ['POST','PUT'], true)) {
             $reply(['error' => 'Niedozwolona metoda.'], 405);
             return;
         }

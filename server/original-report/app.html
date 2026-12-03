@@ -623,15 +623,30 @@ function roundDiv(n,d){return Math.sign(n)*Math.floor((Math.abs(n)+d/2)/d);}
 const slotLabels=['Transport','Cięcie / schody / cokoły','Projektant / architekt','Inny koszt 1','Inny koszt 2'];
 const fiveCosts=()=>slotLabels.map(category=>({id:uid(),category,description:'',quantity:10000,unit:0,percent:null,included:false}));
 let costInbox=[],receivables=[],receivableReports=[],receivableContacts=[],designerEntries=[],monthlyCosts=[],docs=[],selected=null,filter='solo',history=[],timer,source={filename:'',person:'',notes:[]},etag=null,saveTimer,saving=false,dirty=false,saveFailed=false;
+function toast(message) {
+ const notice=$('toast');
+ notice.textContent=String(message);
+ notice.hidden=false;
+ clearTimeout(timer);
+ timer=setTimeout(()=>{notice.hidden=true;},7000);
+}
 function report(){return {version:1,month:$('month').value,documents:docs,source,monthlyCosts,designerEntries,receivables,receivableReports,receivableContacts,costInbox};}
 function markDirty(){dirty=true;saveFailed=false;$('save-status').textContent='Niezapisane zmiany…';clearTimeout(saveTimer);saveTimer=setTimeout(saveReport,700);}
 async function saveReport(){
  if(!etag){toast('Poczekaj na wczytanie raportu.');return;}if(saving)return;
  saving=true;const snapshot=JSON.stringify(report());$('save-status').textContent='Zapisuję w MySQL…';
- try{const r=await fetch('/portal.php?report_api=1',{method:'PUT',headers:{'Content-Type':'application/json','X-CSRF-Token':__REPORT_CSRF__},body:JSON.stringify({report:JSON.parse(snapshot),etag})});const d=await r.json();if(!r.ok)throw Error(d.error||'Nie potwierdzono zapisu.');etag=d.etag;dirty=JSON.stringify(report())!==snapshot;saveFailed=false;$('save-status').textContent=dirty?'Są kolejne zmiany…':'Zapisano w MySQL';}
- catch(e){saveFailed=true;dirty=true;$('save-status').textContent='Nie zapisano — pobierz kopię JSON';toast(e.message);}
+ try{const r=await fetch('/portal.php?report_api=1',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json','X-CSRF-Token':__REPORT_CSRF__},body:JSON.stringify({report:JSON.parse(snapshot),etag})});const d=await r.json();if(!r.ok)throw Error(d.error||'Nie potwierdzono zapisu (HTTP '+r.status+').');etag=d.etag;dirty=JSON.stringify(report())!==snapshot;saveFailed=false;$('save-status').textContent=dirty?'Są kolejne zmiany…':'Zapisano w MySQL';}
+ catch(e){saveFailed=true;dirty=true;$('save-status').textContent='Nie zapisano: '+e.message;toast(e.message);}
  finally{saving=false;if(dirty&&!saveFailed){clearTimeout(saveTimer);saveTimer=setTimeout(saveReport,500);}}
 }
+window.addEventListener('beforeunload',event=>{
+ if(!dirty&&!saving)return;
+ event.preventDefault();
+ event.returnValue='';
+});
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState==='hidden'&&dirty&&!saving){clearTimeout(saveTimer);saveReport();}
+});
 async function loadReport(){
  try{const r=await fetch('/portal.php?report_api=1',{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'Nie udało się pobrać raportu.');costInbox=d.report.costInbox||[];designerEntries=d.report.designerEntries||[];receivables=d.report.receivables||[];receivableReports=d.report.receivableReports||[];receivableContacts=d.report.receivableContacts||[];monthlyCosts=d.report.monthlyCosts||[];docs=d.report.documents;const cleaned=docs.some(x=>x.costs.some(c=>c.unit===0&&!c.description&&!c.included));docs.forEach(x=>x.costs=x.costs.filter(c=>!(c.unit===0&&!c.description&&!c.included)));source=d.report.source||source;$('month').value=d.report.month;etag=d.etag;selected=docs[0]?.id;dirty=false;saveFailed=false;history=[];render();$('save-status').textContent='Wczytano '+source.filename+' · zapis prywatny';if(cleaned)markDirty();}
  catch(e){$('save-status').textContent=e.message;toast(e.message);}
